@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backend-media-pvc
+  namespace: car-app
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: car-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: car-app-backend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: car-app-config
+            - secretRef:
+                name: car-app-secret
+          volumeMounts:
+            - name: media
+              mountPath: /app/media
+          # Lancement: migrations + gunicorn
+          command: ["bash","-lc"]
+          args:
+            - |
+              python manage.py migrate && \
+              python manage.py collectstatic --noinput || true && \
+              gunicorn app.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120
+      volumes:
+        - name: media
+          persistentVolumeClaim:
+            claimName: backend-media-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: car-app
+spec:
+  selector:
+    app: backend
+  ports:
+    - port: 8000
+      targetPort: 8000

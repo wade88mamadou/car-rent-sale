@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: car_db
+      POSTGRES_USER: car_user
+      POSTGRES_PASSWORD: car_pass
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      DB_NAME: car_db
+      DB_USER: car_user
+      DB_PASSWORD: car_pass
+      DB_HOST: db
+      DB_PORT: "5432"
+      DJANGO_DEBUG: "1"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+    volumes:
+      - backend_media:/app/media
+      - backend_static:/app/staticfiles
+    depends_on:
+      - db
+    ports:
+      - "8000:8000"
+    command: >
+      bash -lc "python manage.py migrate && python manage.py collectstatic --noinput || true && gunicorn app.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120"
+
+  frontend:
+    build:
+      context: ./frontend_app
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  pgdata:
+  backend_media:
+  backend_static:
